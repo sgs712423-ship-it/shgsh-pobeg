@@ -1,0 +1,170 @@
+
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ШГШ — Побег от учителя</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101522;color:white;font-family:Arial;overflow:hidden}
+canvas{display:block}
+.screen{position:absolute;inset:0;background:linear-gradient(145deg,#17233d,#45264f);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;z-index:5}
+h1{font-size:36px;margin:10px}
+p{color:#ddd}
+button{border:0;border-radius:13px;padding:15px 23px;margin:8px;background:#7547d8;color:white;font-size:17px;font-weight:bold}
+button:active{transform:scale(.96)}
+.hidden{display:none!important}
+#controls{position:absolute;bottom:22px;left:0;right:0;display:flex;justify-content:space-between;padding:15px;z-index:3;pointer-events:none}
+#controls button{pointer-events:auto;background:#202b48dd;border:1px solid #ffffff55}
+#status{position:absolute;top:15px;left:15px;z-index:2;background:#101522bb;padding:12px;border-radius:12px}
+#hint{position:absolute;top:65px;left:15px;z-index:2;color:#fff}
+</style>
+</head>
+<body>
+<div id="menu" class="screen">
+<h1>🏫 ШГШ</h1>
+<h2>ПОБЕГ ОТ УЧИТЕЛЯ</h2>
+<p>Выбери персонажа</p>
+<button onclick="choose('Дима')">👦 Дима</button>
+<button onclick="choose('Ксюша')">👧 Ксюша</button>
+</div>
+
+<div id="camera" class="screen hidden">
+<h1>Выбор камеры</h1>
+<button onclick="start(3)">От третьего лица</button>
+<button onclick="start(1)">От первого лица</button>
+</div>
+
+<div id="status" class="hidden">Игрок: <span id="playerName"></span></div>
+<div id="hint" class="hidden">Убегай от Беды!</div>
+
+<div id="controls" class="hidden">
+<div>
+<button id="left">◀</button>
+<button id="right">▶</button>
+</div>
+<div>
+<button id="forward">▲ БЕЖАТЬ</button>
+<button id="back">▼</button>
+</div>
+</div>
+
+<div id="over" class="screen hidden">
+<h1>Беда поймала тебя!</h1>
+<p>Попробуй ещё раз.</p>
+<button onclick="location.reload()">Заново</button>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+let scene,camera,renderer,player,teacher;
+let chosen="Дима",cameraMode=3,playing=false;
+let keys={},speed=0.11;
+
+function choose(name){
+ chosen=name;
+ document.getElementById('menu').classList.add('hidden');
+ document.getElementById('camera').classList.remove('hidden');
+}
+
+function box(x,y,z,w,h,d,color){
+ const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color}));
+ o.position.set(x,y,z);scene.add(o);return o;
+}
+
+function person(x,z,color){
+ const g=new THREE.Group();
+ const body=new THREE.Mesh(new THREE.BoxGeometry(.65,1,.4),new THREE.MeshStandardMaterial({color}));
+ body.position.y=1.1;g.add(body);
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),new THREE.MeshStandardMaterial({color:0xf0c6a0}));
+ head.position.y=1.85;g.add(head);
+ const legs=new THREE.Mesh(new THREE.BoxGeometry(.5,.7,.35),new THREE.MeshStandardMaterial({color:0x202c55}));
+ legs.position.y=.35;g.add(legs);
+ g.position.set(x,0,z);scene.add(g);return g;
+}
+
+function start(mode){
+ cameraMode=mode;
+ document.getElementById('camera').classList.add('hidden');
+ document.getElementById('controls').classList.remove('hidden');
+ document.getElementById('status').classList.remove('hidden');
+ document.getElementById('hint').classList.remove('hidden');
+ document.getElementById('playerName').textContent=chosen;
+
+ scene=new THREE.Scene();
+ scene.background=new THREE.Color(0x9ba9c0);
+ scene.fog=new THREE.Fog(0x9ba9c0,18,65);
+ camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,100);
+ renderer=new THREE.WebGLRenderer({antialias:true});
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+ document.body.appendChild(renderer.domElement);
+
+ scene.add(new THREE.HemisphereLight(0xffffff,0x555566,2));
+ let light=new THREE.DirectionalLight(0xffffff,2);
+ light.position.set(5,10,5);scene.add(light);
+
+ box(0,-.2,-25,12,.4,65,0xb7a58d);
+ box(-6,3,-25,.4,6,65,0x674a78);
+ box(6,3,-25,.4,6,65,0x674a78);
+ box(0,6,-25,12,.4,65,0xe6dfd0);
+
+ for(let z=-5;z>-60;z-=8){
+  box(-3,1,z,1.5,1.2,2,0x795b3e);
+  box(3,1,z,1.5,1.2,2,0x795b3e);
+ }
+ player=person(0,3,chosen==="Дима"?0x243b80:0xc34a78);
+ teacher=person(0,-24,0x283c70);
+ teacher.scale.set(1.2,1.2,1.2);
+ animate();
+}
+
+function hold(id,key){
+ const b=document.getElementById(id);
+ b.addEventListener('touchstart',e=>{e.preventDefault();keys[key]=true});
+ b.addEventListener('touchend',()=>keys[key]=false);
+ b.addEventListener('mousedown',()=>keys[key]=true);
+ b.addEventListener('mouseup',()=>keys[key]=false);
+ b.addEventListener('mouseleave',()=>keys[key]=false);
+}
+hold('left','left');hold('right','right');
+hold('forward','forward');hold('back','back');
+
+function animate(){
+ if(!playing && !scene)return;
+ requestAnimationFrame(animate);
+ if(keys.left)player.position.x-=speed;
+ if(keys.right)player.position.x+=speed;
+ if(keys.forward)player.position.z-=speed*1.5;
+ if(keys.back)player.position.z+=speed;
+ player.position.x=Math.max(-4.8,Math.min(4.8,player.position.x));
+ teacher.position.z+=.035;
+ teacher.position.x+=(player.position.x-teacher.position.x)*.012;
+
+ if(cameraMode===3){
+  camera.position.set(player.position.x,player.position.y+3.5,player.position.z+7);
+  camera.lookAt(player.position.x,1,player.position.z-3);
+ }else{
+  camera.position.set(player.position.x,2,player.position.z);
+  camera.lookAt(player.position.x,1.8,player.position.z-5);
+ }
+ if(teacher.position.distanceTo(player.position)<1.5){
+  document.getElementById('over').classList.remove('hidden');
+  document.getElementById('controls').classList.add('hidden');
+  playing=false;
+ }
+ renderer.render(scene,camera);
+}
+const oldStart=start;
+start=function(mode){playing=true;oldStart(mode)};
+window.addEventListener('resize',()=>{
+ if(!camera||!renderer)return;
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+  </html>
+  

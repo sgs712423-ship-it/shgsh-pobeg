@@ -3,161 +3,265 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>ШГШ — Побег от учителя</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>ШГШ: Побег от учителя</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#101522;color:white;font-family:Arial;overflow:hidden}
-canvas{display:block}
-.screen{position:absolute;inset:0;background:linear-gradient(145deg,#17233d,#45264f);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px;z-index:5}
-h1{font-size:36px;margin:10px}
-p{color:#ddd}
-button{border:0;border-radius:13px;padding:15px 23px;margin:8px;background:#7547d8;color:white;font-size:17px;font-weight:bold}
-button:active{transform:scale(.96)}
-.hidden{display:none!important}
-#controls{position:absolute;bottom:22px;left:0;right:0;display:flex;justify-content:space-between;padding:15px;z-index:3;pointer-events:none}
-#controls button{pointer-events:auto;background:#202b48dd;border:1px solid #ffffff55}
-#status{position:absolute;top:15px;left:15px;z-index:2;background:#101522bb;padding:12px;border-radius:12px}
-#hint{position:absolute;top:65px;left:15px;z-index:2;color:#fff}
+body{margin:0;overflow:hidden;background:#171329;color:white;font-family:Arial}
+#menu{position:fixed;inset:0;z-index:5;background:linear-gradient(135deg,#21183e,#543477);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:20px}
+h1{font-size:30px;color:#ffe36e}
+p{font-size:17px}
+button{border:0;border-radius:13px;padding:14px 22px;margin:8px;background:#55c878;color:#102619;font-size:17px;font-weight:bold}
+.choice{background:#fff;color:#302044}
+#hud{position:fixed;top:12px;left:12px;z-index:2;font-weight:bold;text-shadow:1px 2px 3px black}
+#joy{position:fixed;bottom:25px;left:25px;width:135px;height:135px;border-radius:50%;background:#ffffff35;border:3px solid #ffffff99;z-index:3;touch-action:none;display:none}
+#stick{position:absolute;width:55px;height:55px;left:37px;top:37px;border-radius:50%;background:#ffffffbb}
+#look{position:fixed;right:20px;bottom:35px;z-index:3;background:#ffffff55;color:white;display:none}
+#message{position:fixed;inset:0;display:none;z-index:6;background:#160e28dd;align-items:center;justify-content:center;flex-direction:column;text-align:center}
 </style>
 </head>
 <body>
-<div id="menu" class="screen">
-<h1>🏫 ШГШ</h1>
-<h2>ПОБЕГ ОТ УЧИТЕЛЯ</h2>
-<p>Выбери персонажа</p>
-<button onclick="choose('Дима')">👦 Дима</button>
-<button onclick="choose('Ксюша')">👧 Ксюша</button>
+<div id="menu">
+<h1>ШГШ: ПОБЕГ ОТ УЧИТЕЛЯ</h1>
+<p id="question">Выбери своего персонажа</p>
+<div id="choices">
+<button class="choice" onclick="choose('Дима')">Дима</button>
+<button class="choice" onclick="choose('Ксюша')">Ксюша</button>
+</div>
+</div>
+<div id="hud">Игрок: <span id="playerName"></span><br>Беда приближается!</div>
+<div id="joy"><div id="stick"></div></div>
+<button id="look" onclick="changeCamera()">Сменить камеру</button>
+<div id="message">
+<h1>Беда тебя поймала!</h1>
+<button onclick="location.reload()">Играть снова</button>
 </div>
 
-<div id="camera" class="screen hidden">
-<h1>Выбор камеры</h1>
-<button onclick="start(3)">От третьего лица</button>
-<button onclick="start(1)">От первого лица</button>
-</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
-<div id="status" class="hidden">Игрок: <span id="playerName"></span></div>
-<div id="hint" class="hidden">Убегай от Беды!</div>
-
-<div id="controls" class="hidden">
-<div>
-<button id="left">◀</button>
-<button id="right">▶</button>
-</div>
-<div>
-<button id="forward">▲ БЕЖАТЬ</button>
-<button id="back">▼</button>
-</div>
-</div>
-
-<div id="over" class="screen hidden">
-<h1>Беда поймала тебя!</h1>
-<p>Попробуй ещё раз.</p>
-<button onclick="location.reload()">Заново</button>
-</div>
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script>
 let scene,camera,renderer,player,teacher;
-let chosen="Дима",cameraMode=3,playing=false;
-let keys={},speed=0.11;
+let playing=false,playerName='Дима',cameraMode=0;
+let moveX=0,moveZ=0;
+let keys={};
+let yaw=0;
 
-function choose(name){
- chosen=name;
- document.getElementById('menu').classList.add('hidden');
- document.getElementById('camera').classList.remove('hidden');
+function makeCharacter(name,color,teacherMode=false){
+ const group=new THREE.Group();
+ const body=new THREE.Mesh(
+  new THREE.BoxGeometry(.65,1,.35),
+  new THREE.MeshStandardMaterial({color})
+ );
+ body.position.y=1.15;
+ group.add(body);
+
+ const head=new THREE.Mesh(
+  new THREE.SphereGeometry(.34,20,20),
+  new THREE.MeshStandardMaterial({color:0xffd0ad})
+ );
+ head.position.y=1.95;
+ group.add(head);
+
+ const hair=new THREE.Mesh(
+  new THREE.SphereGeometry(.35,16,12),
+  new THREE.MeshStandardMaterial({color:teacherMode?0x29202a:0x493326})
+ );
+ hair.scale.y=.55;
+ hair.position.set(0,2.13,0);
+ group.add(hair);
+
+ for(let side of [-1,1]){
+  const arm=new THREE.Mesh(new THREE.BoxGeometry(.2,.8,.2),
+   new THREE.MeshStandardMaterial({color}));
+  arm.position.set(side*.44,1.15,0);
+  group.add(arm);
+
+  const leg=new THREE.Mesh(new THREE.BoxGeometry(.23,.75,.25),
+   new THREE.MeshStandardMaterial({color:0x25243a}));
+  leg.position.set(side*.19,.38,0);
+  group.add(leg);
+ }
+
+ if(name==='Дима'){
+  const cap=new THREE.Mesh(new THREE.SphereGeometry(.34,16,10),
+   new THREE.MeshStandardMaterial({color:0x555d70}));
+  cap.scale.y=.35;
+  cap.position.y=2.24;
+  group.add(cap);
+ }
+ if(name==='Ксюша'){
+  const hair2=new THREE.Mesh(new THREE.SphereGeometry(.4,16,12),
+   new THREE.MeshStandardMaterial({color:0x58301d}));
+  hair2.scale.set(1,.8,.8);
+  hair2.position.y=1.95;
+  group.add(hair2);
+ }
+ if(teacherMode){
+  const glasses=new THREE.Mesh(new THREE.BoxGeometry(.55,.12,.08),
+   new THREE.MeshStandardMaterial({color:0x171717}));
+  glasses.position.set(0,1.98,.3);
+  group.add(glasses);
+ }
+ return group;
 }
 
-function box(x,y,z,w,h,d,color){
- const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color}));
- o.position.set(x,y,z);scene.add(o);return o;
-}
-
-function person(x,z,color){
- const g=new THREE.Group();
- const body=new THREE.Mesh(new THREE.BoxGeometry(.65,1,.4),new THREE.MeshStandardMaterial({color}));
- body.position.y=1.1;g.add(body);
- const head=new THREE.Mesh(new THREE.SphereGeometry(.34,16,12),new THREE.MeshStandardMaterial({color:0xf0c6a0}));
- head.position.y=1.85;g.add(head);
- const legs=new THREE.Mesh(new THREE.BoxGeometry(.5,.7,.35),new THREE.MeshStandardMaterial({color:0x202c55}));
- legs.position.y=.35;g.add(legs);
- g.position.set(x,0,z);scene.add(g);return g;
-}
-
-function start(mode){
- cameraMode=mode;
- document.getElementById('camera').classList.add('hidden');
- document.getElementById('controls').classList.remove('hidden');
- document.getElementById('status').classList.remove('hidden');
- document.getElementById('hint').classList.remove('hidden');
- document.getElementById('playerName').textContent=chosen;
-
+function buildSchool(){
  scene=new THREE.Scene();
- scene.background=new THREE.Color(0x9ba9c0);
- scene.fog=new THREE.Fog(0x9ba9c0,18,65);
+ scene.background=new THREE.Color(0x9b8cb6);
+ scene.fog=new THREE.Fog(0x9b8cb6,20,65);
+
  camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,100);
  renderer=new THREE.WebGLRenderer({antialias:true});
  renderer.setSize(innerWidth,innerHeight);
- renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
  document.body.appendChild(renderer.domElement);
 
  scene.add(new THREE.HemisphereLight(0xffffff,0x555566,2));
- let light=new THREE.DirectionalLight(0xffffff,2);
- light.position.set(5,10,5);scene.add(light);
+ const light=new THREE.DirectionalLight(0xffffff,2);
+ light.position.set(5,12,5);
+ scene.add(light);
 
- box(0,-.2,-25,12,.4,65,0xb7a58d);
- box(-6,3,-25,.4,6,65,0x674a78);
- box(6,3,-25,.4,6,65,0x674a78);
- box(0,6,-25,12,.4,65,0xe6dfd0);
+ const floor=new THREE.Mesh(new THREE.PlaneGeometry(35,65),
+  new THREE.MeshStandardMaterial({color:0x77717c}));
+ floor.rotation.x=-Math.PI/2;
+ floor.position.z=-15;
+ scene.add(floor);
 
- for(let z=-5;z>-60;z-=8){
-  box(-3,1,z,1.5,1.2,2,0x795b3e);
-  box(3,1,z,1.5,1.2,2,0x795b3e);
+ const wallMat=new THREE.MeshStandardMaterial({color:0x76528c});
+ for(let side of [-1,1]){
+  const wall=new THREE.Mesh(new THREE.BoxGeometry(.5,8,65),wallMat);
+  wall.position.set(side*7,4,-15);
+  scene.add(wall);
  }
- player=person(0,3,chosen==="Дима"?0x243b80:0xc34a78);
- teacher=person(0,-24,0x283c70);
- teacher.scale.set(1.2,1.2,1.2);
+ const back=new THREE.Mesh(new THREE.BoxGeometry(14,8,.5),wallMat);
+ back.position.set(0,4,-47);
+ scene.add(back);
+
+ const board=new THREE.Mesh(new THREE.BoxGeometry(5,2,.15),
+  new THREE.MeshStandardMaterial({color:0x185c43}));
+ board.position.set(0,3,-46.6);
+ scene.add(board);
+
+ for(let z=0;z>-42;z-=6){
+  for(let x of [-3,0,3]){
+   const desk=new THREE.Mesh(new THREE.BoxGeometry(1.8,.18,1),
+    new THREE.MeshStandardMaterial({color:0x98633e}));
+   desk.position.set(x,.9,z);
+   scene.add(desk);
+   const legs=new THREE.Mesh(new THREE.BoxGeometry(1.5,.9,.12),
+    new THREE.MeshStandardMaterial({color:0x55402f}));
+   legs.position.set(x,.43,z);
+   scene.add(legs);
+  }
+ }
+}
+
+function choose(name){
+ playerName=name;
+ document.getElementById('playerName').textContent=name;
+ document.getElementById('question').textContent='Выбери камеру';
+ document.getElementById('choices').innerHTML=`
+ <button class="choice" onclick="startGame(0)">От первого лица</button>
+ <button class="choice" onclick="startGame(1)">От третьего лица</button>`;
+}
+window.choose=choose;
+
+function startGame(mode){
+ cameraMode=mode;
+ document.getElementById('menu').style.display='none';
+ document.getElementById('joy').style.display='block';
+ document.getElementById('look').style.display='block';
+
+ buildSchool();
+ player=makeCharacter(playerName,0x315eae);
+ player.position.set(0,0,5);
+ scene.add(player);
+
+ teacher=makeCharacter('Беда',0x315c9b,true);
+ teacher.position.set(0,0,-30);
+ scene.add(teacher);
+
+ playing=true;
  animate();
 }
+window.startGame=startGame;
 
-function hold(id,key){
- const b=document.getElementById(id);
- b.addEventListener('touchstart',e=>{e.preventDefault();keys[key]=true});
- b.addEventListener('touchend',()=>keys[key]=false);
- b.addEventListener('mousedown',()=>keys[key]=true);
- b.addEventListener('mouseup',()=>keys[key]=false);
- b.addEventListener('mouseleave',()=>keys[key]=false);
+function changeCamera(){
+ cameraMode= cameraMode===0?1:0;
 }
-hold('left','left');hold('right','right');
-hold('forward','forward');hold('back','back');
+window.changeCamera=changeCamera;
 
+const joy=document.getElementById('joy');
+const stick=document.getElementById('stick');
+let joyPointer=null;
+
+joy.addEventListener('pointerdown',e=>{
+ joyPointer=e.pointerId;
+ joy.setPointerCapture(joyPointer);
+ updateJoy(e);
+});
+joy.addEventListener('pointermove',e=>{
+ if(e.pointerId===joyPointer) updateJoy(e);
+});
+function updateJoy(e){
+ const r=joy.getBoundingClientRect();
+ let x=e.clientX-(r.left+r.width/2);
+ let y=e.clientY-(r.top+r.height/2);
+ const length=Math.hypot(x,y);
+ if(length>40){x=x/length*40;y=y/length*40;}
+ stick.style.left=(40+x)+'px';
+ stick.style.top=(40+y)+'px';
+ moveX=x/40;
+ moveZ=y/40;
+}
+function resetJoy(){
+ joyPointer=null;moveX=0;moveZ=0;
+ stick.style.left='37px';stick.style.top='37px';
+}
+joy.addEventListener('pointerup',resetJoy);
+joy.addEventListener('pointercancel',resetJoy);
+
+window.addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+window.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+let last=0;
 function animate(){
- if(!playing && !scene)return;
+ if(!playing)return;
  requestAnimationFrame(animate);
- if(keys.left)player.position.x-=speed;
- if(keys.right)player.position.x+=speed;
- if(keys.forward)player.position.z-=speed*1.5;
- if(keys.back)player.position.z+=speed;
- player.position.x=Math.max(-4.8,Math.min(4.8,player.position.x));
- teacher.position.z+=.035;
- teacher.position.x+=(player.position.x-teacher.position.x)*.012;
+ const forward=moveZ+(keys.w||keys.arrowup?-1:0)+(keys.s||keys.arrowdown?1:0);
+ const side=moveX+(keys.a||keys.arrowleft?-1:0)+(keys.d||keys.arrowright?1:0);
 
- if(cameraMode===3){
-  camera.position.set(player.position.x,player.position.y+3.5,player.position.z+7);
-  camera.lookAt(player.position.x,1,player.position.z-3);
- }else{
-  camera.position.set(player.position.x,2,player.position.z);
-  camera.lookAt(player.position.x,1.8,player.position.z-5);
+ player.position.x+=side*.09;
+ player.position.z+=forward*.09;
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-5.5,5.5);
+ player.position.z=THREE.MathUtils.clamp(player.position.z,-44,8);
+
+ if(Math.abs(forward)+Math.abs(side)>.1){
+  player.rotation.y=Math.atan2(side,forward);
  }
- if(teacher.position.distanceTo(player.position)<1.5){
-  document.getElementById('over').classList.remove('hidden');
-  document.getElementById('controls').classList.add('hidden');
+
+ const direction=new THREE.Vector3().subVectors(player.position,teacher.position);
+ direction.y=0;
+ if(direction.length()>1){
+  direction.normalize();
+  teacher.position.addScaledVector(direction,.025);
+  teacher.rotation.y=Math.atan2(direction.x,direction.z);
+ }
+ if(cameraMode===1){
+  const offset=new THREE.Vector3(0,3,6);
+  offset.applyAxisAngle(new THREE.Vector3(0,1,0),player.rotation.y);
+  camera.position.copy(player.position).add(offset);
+  camera.lookAt(player.position.x,player.position.y+1,player.position.z);
+ }else{
+  camera.position.set(player.position.x,player.position.y+2.55,player.position.z);
+  camera.rotation.set(0,player.rotation.y,0);
+ }
+ if(teacher.position.distanceTo(player.position)<1.2){
   playing=false;
+  document.getElementById('message').style.display='flex';
  }
  renderer.render(scene,camera);
 }
-const oldStart=start;
-start=function(mode){playing=true;oldStart(mode)};
 window.addEventListener('resize',()=>{
  if(!camera||!renderer)return;
  camera.aspect=innerWidth/innerHeight;
@@ -166,5 +270,4 @@ window.addEventListener('resize',()=>{
 });
 </script>
 </body>
-  </html>
-  
+</html>
